@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vorleser</title>
+<meta name="description" content="Read-aloud reader for PDF, EPUB and text files. Runs on your device.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0E5A70">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vorleser">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+@font-face{font-family:"Literata";font-weight:400;font-display:swap;src:url(fonts/literata-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Literata";font-weight:600;font-display:swap;src:url(fonts/literata-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:400;font-display:swap;src:url(fonts/figtree-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:500;font-display:swap;src:url(fonts/figtree-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:600;font-display:swap;src:url(fonts/figtree-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Bricolage Grotesque";font-weight:500;font-display:swap;src:url(fonts/bricolage-grotesque-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Bricolage Grotesque";font-weight:700;font-display:swap;src:url(fonts/bricolage-grotesque-latin-700-normal.woff2) format("woff2")}
+</style>
+<style>
+/* Layout: one-screen app. Slim top bar, scrolling page of text, player dock pinned at the bottom. The marker colour belongs to the sentence being spoken and nothing else. */
+:root{--bg:#E9EEF2;--surface:#FFFFFF;--ink:#15212C;--muted:#586878;--line:#CFD8E0;--accent:#0E5A70;--on-accent:#FFFFFF;--marker:#FFD84A;--marker-ink:#1B1600;
+--display:"Bricolage Grotesque","Figtree",system-ui,sans-serif;--ui:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;--read:"Literata",Georgia,"Times New Roman",serif;--read-size:19px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0F151B;--surface:#18212A;--ink:#E3EAF0;--muted:#8E9DAC;--line:#2A3642;--accent:#62C6D9;--on-accent:#06222A;--marker:#8A6A00;--marker-ink:#FFF6CF}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0F151B;--surface:#18212A;--ink:#E3EAF0;--muted:#8E9DAC;--line:#2A3642;--accent:#62C6D9;--on-accent:#06222A;--marker:#8A6A00;--marker-ink:#FFF6CF}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.4 var(--ui);display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left));background:var(--surface);border-bottom:1px solid var(--line);flex:none}
+.brand{font:700 19px/1 var(--display);letter-spacing:-.01em;color:var(--accent);flex:none}
+.booktitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:14px}
+.tbtn{height:34px;min-width:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:transparent;font-weight:600;font-size:14px;flex:none}
+.tbtn:hover{border-color:var(--accent)}
+.tag{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border:1px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--muted);margin-right:6px}
+</style>
+<header class="top">
+  <span class="brand">Vorleser</span>
+  <span class="booktitle" id="bookTitle"><span class="tag">Sample</span>How this reader works</span>
+  <button class="tbtn" id="smaller" type="button" aria-label="Smaller text">A−</button>
+  <button class="tbtn" id="bigger" type="button" aria-label="Larger text">A+</button>
+  <button class="tbtn" id="libBtn" type="button">Library</button>
+</header>
+
+<style>
+.lib{flex:none;max-height:55%;overflow:auto;background:var(--surface);border-bottom:1px solid var(--line);padding:14px 16px 16px}
+.lib h2{font:700 17px/1.2 var(--display);margin:0 0 10px}
+.add{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 16px;border-radius:10px;background:var(--accent);color:var(--on-accent);font-weight:600;border:0}
+.lib ul{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.lib li{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;justify-content:flex-end}
+.lib li .open{flex:1 1 100%}
+.saveopt{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:14px}
+.saveopt input{width:20px;height:20px;accent-color:var(--accent)}
+.lib .open{flex:1;min-width:0;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:transparent;overflow-wrap:anywhere}
+.lib .open small{display:block;color:var(--muted)}
+.lib .open[aria-current="true"]{border-color:var(--accent)}
+.lib .rm{border:0;background:transparent;color:var(--muted);padding:8px;text-decoration:underline;flex:none}
+.note{color:var(--muted);font-size:13px;margin:10px 0 0;max-width:60ch}
+</style>
+<section class="lib" id="lib" hidden aria-label="Library">
+  <h2>Your books</h2>
+  <button class="add" id="addBtn" type="button">Open a PDF, EPUB or TXT file</button>
+  <input id="file" type="file" hidden accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain">
+  <label class="saveopt"><input type="checkbox" id="saveOn" checked> Save books I open, with my place in them</label>
+  <p class="note" style="margin-top:14px"><button class="tbtn" id="voiceBtn" type="button">Add your own voice</button> <span id="voiceInfo">Pick both files of a Piper voice together: the .onnx file and its .onnx.json file.</span></p>
+  <input id="voiceFile" type="file" hidden multiple>
+  <p class="note" id="libInfo">Checking your saved books…</p>
+  <ul id="libList"></ul>
+  <p class="note">Files are read on this device. Scanned PDFs that are only pictures of pages have no text to read.</p>
+  <p class="note">Voices: Phone voice uses a voice already on your device. iPhones only let web pages use their basic voices, not the enhanced ones you can download in Settings.</p>
+</section>
+
+<style>
+.page{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sheet{max-width:66ch;margin:0 auto;padding:22px 20px 40px;font:400 var(--read-size)/1.65 var(--read)}
+.sheet h2{font:700 1.25em/1.25 var(--display);text-wrap:balance;margin:1.4em 0 .5em}
+.sheet h2:first-child{margin-top:0}
+.sheet p{margin:0 0 .9em;overflow-wrap:break-word}
+.s{cursor:pointer;border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.s.on{background:var(--marker);color:var(--marker-ink);box-shadow:0 0 0 2px var(--marker)}
+.s.done{color:var(--muted)}
+</style>
+<main class="page" id="page"><article class="sheet" id="sheet">
+  <h2>How this reader works</h2>
+  <p>Press play below and this page is read aloud. Tap any sentence to start from there.</p>
+</article></main>
+<style>
+.orig{flex:1;min-height:0;overflow:auto;padding:8px}
+.pg{position:relative;margin:0 auto;width:max-content;max-width:100%;background:#fff;box-shadow:0 0 0 1px var(--line)}
+.pg canvas{display:block}
+.pg i{position:absolute;background:rgba(255,216,74,.5);mix-blend-mode:multiply;border-radius:2px;pointer-events:none}
+</style>
+<div class="orig" id="orig" hidden><div class="pg" id="pg"><canvas id="cv"></canvas><div id="hl"></div></div></div>
+
+<style>
+.dock{flex:none;background:var(--surface);border-top:1px solid var(--line);padding:0 16px calc(12px + env(safe-area-inset-bottom))}
+.bar{height:3px;background:var(--line);margin:0 -16px}
+.bar i{display:block;height:100%;width:0;background:var(--accent)}
+.where{display:flex;gap:8px;align-items:center;padding:8px 0 4px}
+.where select{flex:1;min-width:0;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;text-overflow:ellipsis}
+.seg{display:flex;flex:none;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{height:32px;padding:0 10px;border:0;background:transparent;font-size:13px;font-weight:600;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.count{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;flex:none}
+.status{min-height:18px;font-size:13px;color:var(--muted);margin:0}
+.status.warn{color:var(--ink);font-weight:600}
+.keys{display:flex;justify-content:center;align-items:center;gap:18px;padding:4px 0 8px}
+.k{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:transparent;display:grid;place-items:center}
+.k svg{width:20px;height:20px;fill:currentColor}
+.k.play{width:62px;height:62px;border:0;background:var(--accent);color:var(--on-accent)}
+.k.play svg{width:26px;height:26px}
+.opts{display:flex;gap:8px}
+.opts label{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.opts label.sp{flex:0 0 96px}
+.snd{flex:0 0 40px;width:40px;height:40px;align-self:flex-end}
+.opts select{height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 8px;min-width:0;width:100%;font-size:14px}
+</style>
+<footer class="dock">
+  <div class="bar" aria-hidden="true"><i id="barFill"></i></div>
+  <div class="where">
+    <div class="seg" id="seg" hidden><button type="button" id="vText" aria-pressed="true">Text</button><button type="button" id="vOrig" aria-pressed="false">Original</button></div>
+    <select id="section" aria-label="Chapter or page"></select>
+    <span class="count" id="count"></span>
+  </div>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+  <div class="keys">
+    <button class="k" id="prev" type="button" aria-label="Previous sentence"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+    <button class="k play" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playIcon" d="M7 4v16l14-8z"/></svg></button>
+    <button class="k" id="next" type="button" aria-label="Next sentence"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+  </div>
+  <div class="opts">
+    <label>Voice<select id="voice"></select></label>
+    <label class="sp">Speed<select id="speed">
+      <option value="0.7">0.7×</option><option value="0.85">0.85×</option><option value="1" selected>1×</option>
+      <option value="1.15">1.15×</option><option value="1.3">1.3×</option><option value="1.5">1.5×</option>
+      <option value="1.75">1.75× (device voices)</option><option value="2">2× (device voices)</option>
+    </select></label>
+    <span class="snd" id="snd" hidden></span>
+  </div>
+</footer>
+
+<script src="lib/jszip.min.js"></script>
+<script src="lib/pdf.min.js"></script>
+<script src="lib/pdf.worker.min.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+
+/* ---------- sample book ---------- */
+const SAMPLE = { id: 'sample', title: 'How this reader works', kind: 'Sample', sections: [
+  { title: 'Start here', paras: [
+    { t: 'How this reader works', h: true },
+    { t: 'Press play below and this page is read aloud. The sentence being spoken is marked in yellow, and the page follows along by itself.' },
+    { t: 'Tap any sentence to start reading from there. The two buttons beside play move one sentence back or forward, which helps when you missed something.' },
+    { t: 'Opening your own book', h: true },
+    { t: 'Tap Library at the top, then choose a PDF, an EPUB or a plain text file. The file is read on this device. Nothing is uploaded.' },
+    { t: 'Your books are saved in the library together with the place where you stopped, and the library shows how far you have read. You can remove a book there at any time to free space. Use the list above the play button to jump to a chapter or a page.' },
+    { t: 'For a PDF you can switch between Text and Original. Text shows clean words only. Original shows the real page with the spoken sentence marked on it. Running headers, footers and page numbers are left out of the reading.' }
+  ]},
+  { title: 'Voices and speed', paras: [
+    { t: 'Voices and speed', h: true },
+    { t: 'The voice list starts with the voices built into your phone or computer. They work offline, cost nothing and have no limit. You can download better sounding ones in the settings of your device.' },
+    { t: 'The built-in voices run on your device and have no limit. Each one is a large download the first time you pick it, so do that on Wi-Fi. After that it stays on the phone and works offline.' },
+    { t: 'For a book in German or another language, pick a device voice in that language so the pronunciation is right.' },
+    { t: 'Speed runs from 0.7 to 2 times normal. Claude voices stop at 1.5 times. The A buttons at the top change the size of the text.' }
+  ]}
+]};
+
+/* ---------- state ---------- */
+let book = SAMPLE, cur = { s: 0, i: 0 }, shown = -1, spans = [];
+let sentCache = {};
+let tts = null, lineHook = null, platSound = false, soundOn = false;
+const SOUND_HINT = 'Claude voices need sound switched on first. Tap the speaker button beside Speed, then press play.';
+function syncSound() {
+  const slot = $('snd');
+  if (!tts || !tts.soundButton) { slot.hidden = true; return; }
+  if (engine() === 'claude') {
+    slot.hidden = false;
+    tts.soundButton(slot).then(owned => { platSound = !!owned; slot.hidden = !owned; if (owned && !soundOn && !playing) say(SOUND_HINT); }).catch(() => { slot.hidden = true; });
+  } else { slot.hidden = true; try { tts.soundButton(null).catch(() => {}); } catch (e) {} }
+}
+let gen = 0, playing = false, paused = false;
+let view = 'text', pdfP = null, origKey = '', origVp = null, origTok = 0, renderTask = null;
+let rate = LS.get('vl.rate', 1), voicePref = LS.get('vl.voice', null), fontSize = LS.get('vl.size', 19);
+
+/* ---------- sentences ---------- */
+const ABBR = /(?:^|[\s(„"])(?:z|B|u|a|d|h|o|Dr|Prof|Nr|bzw|ca|vgl|etc|usw|Mr|Mrs|Ms|St|vs|Abb|Kap|Fig|No|e\.g|i\.e|[A-ZÄÖÜ])\.\s*$/;
+function splitSents(t) {
+  const raw = t.match(/[^.!?…]+(?:[.!?…]+["'”“»«)\]]*\s*|$)/g) || [t];
+  const out = [];
+  for (const r of raw) {
+    const p = out[out.length - 1];
+    if (p !== undefined && (ABBR.test(p) || /^[a-zäöüß,;]/.test(r) || (/\d\.\s*$/.test(p) && /^\d/.test(r)) || p.trim().length < 3)) out[out.length - 1] = p + r;
+    else out.push(r);
+  }
+  const fin = [];
+  for (let s of out) {
+    s = s.trim();
+    while (s.length > 1200) {
+      let cut = s.lastIndexOf(', ', 1000); if (cut < 300) cut = s.lastIndexOf(' ', 1000); if (cut < 300) cut = 1000;
+      fin.push(s.slice(0, cut + 1).trim()); s = s.slice(cut + 1).trim();
+    }
+    if (s) fin.push(s);
+  }
+  return fin;
+}
+function sec(s) {
+  if (!sentCache[s]) {
+    const groups = [], all = [], meta = [];
+    book.sections[s].paras.forEach((p, n) => {
+      const g = splitSents(p.t); let from = 0;
+      g.forEach(tx => { let a = p.t.indexOf(tx, from); if (a < 0) a = from; from = a + tx.length; all.push(tx); meta.push({ p: n, a, b: from }); });
+      groups.push(g);
+    });
+    sentCache[s] = { groups, flat: all, meta };
+  }
+  return sentCache[s];
+}
+function getSents(s) { return sec(s).groups; }
+function flat(s) { return sec(s).flat; }
+function norm(pos) {
+  let s = pos.s, i = pos.i;
+  while (s < book.sections.length && i >= flat(s).length) { s++; i = 0; }
+  return s < book.sections.length ? { s, i } : null;
+}
+function before(pos) {
+  let s = pos.s, i = pos.i - 1;
+  while (i < 0 && s > 0) { s--; i = flat(s).length - 1; }
+  return i < 0 ? { s: 0, i: 0 } : { s, i };
+}
+
+/* ---------- rendering ---------- */
+function renderSection(s) {
+  const sheet = $('sheet'); sheet.textContent = ''; spans = []; shown = s;
+  const groups = getSents(s);
+  book.sections[s].paras.forEach((p, n) => {
+    if (!groups[n].length) return;
+    const el = document.createElement(p.h ? 'h2' : 'p');
+    for (const tx of groups[n]) {
+      const sp = document.createElement('span');
+      sp.className = 's'; sp.dataset.i = spans.length; sp.textContent = tx + ' ';
+      el.appendChild(sp); spans.push(sp);
+    }
+    sheet.appendChild(el);
+  });
+  $('page').scrollTop = 0;
+  $('section').value = String(s);
+}
+function setCur(s, i, follow) {
+  if (s !== shown) renderSection(s);
+  cur = { s, i };
+  spans.forEach((sp, n) => { sp.classList.toggle('on', n === i); sp.classList.toggle('done', n < i); });
+  const el = spans[i];
+  if (el && follow) {
+    const page = $('page'), r = el.getBoundingClientRect(), pr = page.getBoundingClientRect();
+    if (r.top < pr.top + 20 || r.bottom > pr.bottom - 40) page.scrollTo({ top: page.scrollTop + r.top - pr.top - pr.height * 0.3, behavior: 'smooth' });
+  }
+  const n = flat(s).length;
+  $('count').textContent = n ? (i + 1) + ' / ' + n : '';
+  $('barFill').style.width = (100 * (s + (n ? i / n : 0)) / book.sections.length).toFixed(2) + '%';
+  if (book.id !== 'sample') LS.set('vl.pos.' + book.id, { s, i, t: Date.now() });
+  savePos(!playing);
+  drawOrig();
+}
+
+/* ---------- original PDF page ---------- */
+const OFFLINE_OK = 'This book is loaded for offline reading. Keep the app open while you are offline.';
+function fetchFile(bk) {
+  return bk.fileP || (bk.fileP = fetch('/_blob/' + bk.fileId).then(r => { if (!r.ok) throw new Error('missing'); return r.arrayBuffer(); }).then(buf => { bk.file = buf; return buf; }).catch(e => { bk.fileP = null; throw e; }));
+}
+function prefetch(bk) {
+  if (bk.id === 'sample') return;
+  const done = () => { if (book === bk && !playing && (!$('status').textContent || /^Loading/.test($('status').textContent))) say(OFFLINE_OK); };
+  if (!bk.fileId || bk.file) done(); else fetchFile(bk).then(done, () => {});
+}
+function getDoc() {
+  const bk = book;
+  return pdfP || (pdfP = (async () => {
+    if (!bk.file) { say('Loading the original pages…'); await fetchFile(bk); if (book === bk) say(''); }
+    return pdfjsLib.getDocument({ data: bk.file.slice(0) }).promise;
+  })());
+}
+async function drawOrig() {
+  if (view !== 'orig' || !hasOrig(book)) return;
+  const tok = ++origTok, s = cur.s, k = book.id + '|' + s;
+  if (origKey !== k) {
+    try {
+      const bk = book, doc = await getDoc(), page = await doc.getPage(book.sections[s].pg);
+      if (tok !== origTok || bk !== book) return;
+      const w = Math.max(200, Math.min($('orig').clientWidth - 16, 900)), sc = w / page.getViewport({ scale: 1 }).width;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2), vp = page.getViewport({ scale: sc * dpr }), cv = $('cv');
+      if (renderTask) { try { renderTask.cancel(); await renderTask.promise; } catch (e) {} }
+      if (tok !== origTok) return;
+      cv.width = vp.width; cv.height = vp.height; cv.style.width = w + 'px'; cv.style.height = (vp.height / dpr) + 'px';
+      $('hl').textContent = '';
+      renderTask = page.render({ canvasContext: cv.getContext('2d'), viewport: vp });
+      await renderTask.promise; renderTask = null;
+      origVp = page.getViewport({ scale: sc }); origKey = k; $('orig').scrollTop = 0;
+    } catch (e) {
+      if (e && e.name === 'RenderingCancelledException') return;
+      say('The original page could not be drawn. The text view still works.', true); return;
+    }
+  }
+  if (cur.s !== s) return;
+  const hl = $('hl'); hl.textContent = '';
+  const m = sec(s).meta[cur.i], p = m && book.sections[s].paras[m.p];
+  if (!p || !p.L || !origVp) return;
+  let firstEl = null;
+  for (const [a, b, x1, y, x2, h] of p.L) {
+    if (a >= m.b || b <= m.a || b <= a) continue;
+    const xa = x1 + (Math.max(a, m.a) - a) / (b - a) * (x2 - x1), xb = x1 + (Math.min(b, m.b) - a) / (b - a) * (x2 - x1);
+    const A = origVp.convertToViewportPoint(xa, y - h * 0.25), B = origVp.convertToViewportPoint(xb, y + h * 0.85);
+    const el = document.createElement('i');
+    el.style.left = Math.min(A[0], B[0]) + 'px'; el.style.top = Math.min(A[1], B[1]) + 'px';
+    el.style.width = Math.abs(B[0] - A[0]) + 'px'; el.style.height = Math.abs(B[1] - A[1]) + 'px';
+    hl.appendChild(el); firstEl = firstEl || el;
+  }
+  if (firstEl) {
+    const box = $('orig'), r = firstEl.getBoundingClientRect(), br = box.getBoundingClientRect();
+    if (r.top < br.top + 10 || r.bottom > br.bottom - 30) box.scrollTo({ top: box.scrollTop + r.top - br.top - br.height * 0.3, behavior: 'smooth' });
+  }
+}
+function setView(v) {
+  view = v === 'orig' && hasOrig(book) ? 'orig' : 'text';
+  $('page').hidden = view === 'orig'; $('orig').hidden = view !== 'orig';
+  $('vText').setAttribute('aria-pressed', String(view === 'text')); $('vOrig').setAttribute('aria-pressed', String(view === 'orig'));
+  if (view === 'orig') drawOrig(); else { const el = spans[cur.i]; if (el) el.scrollIntoView({ block: 'center' }); }
+}
+function loadBook(b, pos) {
+  stopAll(); book = b; sentCache = {}; shown = -1; pdfP = null; origKey = ''; origVp = null;
+  $('seg').hidden = !hasOrig(b); if (!hasOrig(b)) setView('text');
+  bookLang = detectLang(b); { const keep = $('voice').value; buildVoices(); if (keep && [...$('voice').options].some(o => o.value === keep)) $('voice').value = keep; }
+  const t = $('bookTitle'); t.textContent = '';
+  if (b.id === 'sample') { const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = 'Sample'; t.appendChild(tag); }
+  t.appendChild(document.createTextNode(b.title));
+  const sel = $('section'); sel.textContent = '';
+  b.sections.forEach((sec, n) => { const o = document.createElement('option'); o.value = String(n); o.textContent = sec.title; sel.appendChild(o); });
+  const p = norm(pos || LS.get('vl.pos.' + b.id, null) || { s: 0, i: 0 }) || norm({ s: 0, i: 0 }) || { s: 0, i: 0 };
+  setCur(Math.min(p.s, b.sections.length - 1), p.i, false);
+  const el = spans[cur.i]; if (el && cur.i > 0) el.scrollIntoView({ block: 'center' });
+  if (b.id !== 'sample') LS.set('vl.last', b.id);
+  say('');
+  renderLib();
+  if (hasOrig(b)) setView(LS.get('vl.view', 'text'));
+  if (cloud && cloudBooks.some(x => x.id === b.id)) prefetch(b);
+}
+function say(msg, warn) { const el = $('status'); el.textContent = msg; el.classList.toggle('warn', !!warn); }
+/* Keep the screen from locking while a book is being read: a locked iPhone stops web speech. */
+const NS_SRC = 'data:video/mp4;base64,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';
+let wl = null, nsVid = null, awakeWant = false;
+async function keepAwake(on) {
+  awakeWant = on;
+  if (!on) { try { if (wl) wl.release(); } catch (e) {} wl = null; try { if (nsVid) nsVid.pause(); } catch (e) {} return; }
+  if (wl || (nsVid && !nsVid.paused)) return;
+  try {
+    if ('wakeLock' in navigator) {
+      const l = await navigator.wakeLock.request('screen');
+      if (!awakeWant) { l.release(); return; }
+      wl = l; l.addEventListener('release', () => { if (wl === l) wl = null; }); return;
+    }
+  } catch (e) {}
+  if (engine() !== 'neural') return;
+  try {
+    if (!nsVid) { nsVid = document.createElement('video'); nsVid.setAttribute('playsinline', ''); nsVid.loop = true; nsVid.src = NS_SRC; nsVid.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none'; document.body.appendChild(nsVid); }
+    await nsVid.play(); if (!awakeWant) nsVid.pause();
+  } catch (e) {}
+}
+function ui() {
+  keepAwake(playing && !paused);
+  const on = playing && !paused;
+  $('playIcon').setAttribute('d', on ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l14-8z');
+  $('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
+}
+
+/* ---------- voices ---------- */
+const CLAUDE_VOICES = [['', 'Claude voice'], ['buttery', 'Claude, Buttery'], ['airy', 'Claude, Airy'], ['glassy', 'Claude, Glassy'], ['rounded', 'Claude, Rounded']];
+let bookLang = navigator.language || 'en-US', bookLangSure = false;
+const LANG_NAMES = { de: 'German', en: 'English', fr: 'French', es: 'Spanish', it: 'Italian', nl: 'Dutch' };
+const STOP = { de: ' der die und das nicht ist ich mit sich ein eine den auch auf dem wir wie ', en: ' the and of to is in that it was for with you not are this ', fr: ' le la les et des est un une que dans pour pas qui ', es: ' el la los y de que en un una es por con para las ', it: ' il la e di che un una per non sono con del gli ', nl: ' de het een en van ik dat niet is op te zijn met ' };
+const REGION = { de: 'de-DE', en: 'en-US', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', nl: 'nl-NL' };
+function detectLang(b) {
+  let txt = ''; for (const sc of b.sections) { for (const p of sc.paras) { txt += ' ' + p.t; if (txt.length > 6000) break; } if (txt.length > 6000) break; }
+  const words = txt.toLowerCase().split(/[^a-zäöüßàâçéèêëîïôûùñáíóú]+/); const score = {};
+  for (const w of words) for (const l in STOP) if (STOP[l].includes(' ' + w + ' ')) score[l] = (score[l] || 0) + 1;
+  const best = Object.keys(score).sort((a, c) => score[c] - score[a])[0];
+  bookLangSure = !!(best && score[best] >= 8);
+  return bookLangSure ? REGION[best] : (navigator.language || 'en-US');
+}
+function deviceVoices() {
+  if (!('speechSynthesis' in window)) return [];
+  let v = []; try { v = speechSynthesis.getVoices() || []; } catch (e) {}
+  const mine = (navigator.language || 'en').slice(0, 2).toLowerCase(), bl = bookLang.slice(0, 2).toLowerCase();
+  const rank = x => { const l = (x.lang || '').slice(0, 2).toLowerCase(); return (l === bl ? 0 : l === mine ? 2 : l === 'en' ? 4 : l === 'de' ? 6 : 8) + (/eloquence|speech\.synthesis|novelty/i.test(x.voiceURI || '') ? 1 : 0); };
+  return v.slice().sort((a, b) => rank(a) - rank(b) || (a.lang || '').localeCompare(b.lang || '') || a.name.localeCompare(b.name));
+}
+function buildVoices() {
+  const sel = $('voice'); sel.textContent = '';
+  const add = (parent, val, label) => { const o = document.createElement('option'); o.value = val; o.textContent = label; parent.appendChild(o); };
+  const dv = deviceVoices();
+  if (window.Worker && window.WebAssembly) { const g = document.createElement('optgroup'); g.label = 'Built into this app (no limit)'; NV_VOICES.forEach(v => add(g, v[0], v[1])); sel.appendChild(g); }
+  if ('speechSynthesis' in window) {
+    const g = document.createElement('optgroup'); g.label = 'Phone voice (picked for the language)';
+    const nm = l => LANG_NAMES[l.slice(0, 2)] || l;
+    add(g, 'dev:@auto', 'Phone voice, ' + nm(bookLang) + ' (matches this book)');
+    ['de-DE', 'en-US'].forEach(l => { if (l.slice(0, 2) !== bookLang.slice(0, 2)) add(g, 'dev:@' + l, 'Phone voice, ' + nm(l)); });
+    sel.appendChild(g);
+  }
+  if (dv.length) { const g = document.createElement('optgroup'); g.label = 'On this device (offline)'; dv.forEach(v => add(g, 'dev:' + v.voiceURI, v.name + ' (' + v.lang + ')')); sel.appendChild(g); }
+  if (tts) { const g = document.createElement('optgroup'); g.label = 'Claude voices (online)'; CLAUDE_VOICES.forEach(([v, l]) => add(g, 'cl:' + v, l)); sel.appendChild(g); }
+  if (!sel.options.length) { add(sel, '', 'No voice available'); return; }
+  const want = voicePref != null && [...sel.options].some(o => o.value === voicePref) ? voicePref : sel.options[0].value;
+  sel.value = want;
+}
+function engine() { const v = $('voice').value; if (v.startsWith('nv:')) return 'neural'; return v.startsWith('cl:') && tts ? 'claude' : v.startsWith('dev:') ? 'device' : null; }
+
+/* ---------- what is spoken: German abbreviations are written out so no voice stumbles over them ---------- */
+const DE_ABBR = [[/\bz\.\s?B\./g, 'zum Beispiel'], [/\bd\.\s?h\./g, 'das heißt'], [/\bu\.\s?a\./g, 'unter anderem'], [/\bo\.\s?[Ääa]\./g, 'oder Ähnliches'], [/\bu\.\s?U\./g, 'unter Umständen'],
+  [/\bi\.\s?d\.\s?R\./g, 'in der Regel'], [/\bz\.\s?T\./g, 'zum Teil'], [/\bbzw\./g, 'beziehungsweise'], [/\busw\./g, 'und so weiter'], [/\bca\./g, 'circa'], [/\bggf\./g, 'gegebenenfalls'],
+  [/\bevtl\./g, 'eventuell'], [/\bvgl\./g, 'vergleiche'], [/\bsog\./g, 'sogenannte'], [/\bNr\.\s?(?=\d)/g, 'Nummer '], [/\bAbb\.\s?(?=\d)/g, 'Abbildung '], [/\bTab\.\s?(?=\d)/g, 'Tabelle '],
+  [/\bKap\.\s?(?=\d)/g, 'Kapitel '], [/\bS\.\s?(?=\d)/g, 'Seite '], [/\bff?\.(?=[\s)]|$)/g, 'und folgende'], [/(\d)\s?°C\b/g, '$1 Grad Celsius'], [/(\d)\s?%/g, '$1 Prozent']];
+function speakText(t) {
+  if (bookLang.slice(0, 2) !== 'de') return t;
+  for (const [re, to] of DE_ABBR) t = t.replace(re, to);
+  return t;
+}
+
+/* ---------- built-in neural voice: synthesised on the device in a worker, played through one audio element ---------- */
+const NV = { w: null, ready: null, up: false, seq: 0, pending: new Map(), cache: new Map(), el: null };
+const SILENT = 'data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YRAAAAAAAAAAAAAAAAAAAAAAAAAA';
+function nvEl() { if (!NV.el) { NV.el = new Audio(); NV.el.preload = 'auto'; NV.el.setAttribute('playsinline', ''); } return NV.el; }
+const NV_VOICES = [
+  ['nv:de', 'Thorsten (German)', { voice: 'thorsten' }],
+  ['nv:thorsten:lively', 'Thorsten, livelier (German)', { voice: 'thorsten', ns: 0.95, nw: 0.95 }],
+  ['nv:thq', 'Thorsten, high quality (German)', { voice: 'thq' }],
+  ['nv:thq:lively', 'Thorsten, high quality, livelier (German)', { voice: 'thq', ns: 0.95, nw: 0.95 }]
+];
+function nvParams() { const v = NV_VOICES.find(x => x[0] === $('voice').value) || NV_VOICES[0]; return Object.assign({ key: v[0] }, v[2]); }
+function nvStart() {
+  if (NV.w) return;
+  NV.w = new Worker('nv/worker.js');
+  if (NV.threads == null) NV.threads = self.crossOriginIsolated && LS.get('vl.threads', 0) !== 1 ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+  NV.w.postMessage({ type: 'config', threads: NV.threads });
+  NV.last = Date.now();
+  clearInterval(NV.watch);
+  NV.watch = setInterval(() => {
+    if (!NV.w || !NV.pending.size || Date.now() - NV.last < 70000) return;
+    const w = NV.w; NV.w = null; NV.up = false; try { w.terminate(); } catch (e) {}
+    for (const p of NV.pending.values()) p.rej(new Error('load stalled')); NV.pending.clear();
+  }, 5000);
+  NV.w.onmessage = e => {
+    const m = e.data; NV.last = Date.now();
+    if (m.type === 'progress') { if (engine() === 'neural') say(m.stage ? 'Starting the voice…' : (m.retry ? 'Connection stalled, trying again. ' : '') + 'Loading the voice: ' + Math.round(m.loaded / 1048576) + ' of ' + Math.round(m.total / 1048576) + ' MB'); }
+    else if (m.type === 'loaded') { NV.up = true; if (/^(Loading|Starting)/.test($('status').textContent)) say('Preparing the voice…'); }
+    else { const p = NV.pending.get(m.seq); if (p) { NV.pending.delete(m.seq); if (m.type === 'audio') p.res(m.wav); else p.rej(new Error(m.message || m.type)); } }
+  };
+  NV.w.onerror = () => { for (const p of NV.pending.values()) p.rej(new Error('load worker')); NV.pending.clear(); try { NV.w.terminate(); } catch (e) {} NV.w = null; NV.up = false; };
+}
+let customVoice = null;
+function useCustomVoice(name, cfg, model, keep) {
+  nvStart();
+  const id = 'custom' + Date.now();
+  if (keep) store('readwrite', st => st.put({ id: '__voice', name, cfg, model })).catch(() => {});
+  NV.w.postMessage({ type: 'custom', id, cfg, model }, [model]);
+  for (let i = NV_VOICES.length - 1; i >= 0; i--) if (NV_VOICES[i][0] === 'nv:custom') NV_VOICES.splice(i, 1);
+  NV_VOICES.push(['nv:custom', name + ' (your voice)', { voice: id, ns: cfg.ns, nw: cfg.nw }]);
+  nvFlush();
+  customVoice = name; $('voiceInfo').textContent = 'Your voice "' + name + '" is in the Voice list.';
+  const sel = $('voice').value; buildVoices(); if ([...$('voice').options].some(o => o.value === sel)) $('voice').value = sel;
+}
+async function addVoiceFiles(files) {
+  const info = $('voiceInfo');
+  try {
+    const mf = files.find(f => /\.onnx$/i.test(f.name)), jf = files.find(f => /\.json$/i.test(f.name));
+    if (!mf || !jf) throw new Error('Pick two files together: the voice\u2019s .onnx file and its .onnx.json file.');
+    const j = JSON.parse(await jf.text());
+    if (!j.phoneme_id_map || !j.audio || (j.phoneme_type && j.phoneme_type !== 'espeak')) throw new Error('That is not a Piper voice this app can run.');
+    if ((j.num_speakers || 1) > 1) throw new Error('This voice holds several speakers. Only single-speaker Piper voices can be added.');
+    let max = 0; for (const k in j.phoneme_id_map) for (const v of j.phoneme_id_map[k]) if (v > max) max = v;
+    const cfg = { rate: j.audio.sample_rate || 22050, max, lang: (j.espeak && j.espeak.voice) || 'de', ns: (j.inference && j.inference.noise_scale) || 0.667, nw: (j.inference && j.inference.noise_w) || 0.8 };
+    info.textContent = 'Reading the voice file…';
+    const model = await mf.arrayBuffer(), name = mf.name.replace(/\.onnx$/i, '');
+    useCustomVoice(name, cfg, model.slice(0), false);
+    store('readwrite', st => st.put({ id: '__voice', name, cfg, model })).catch(() => {});
+    $('voice').value = 'nv:custom'; voicePref = 'nv:custom'; LS.set('vl.voice', voicePref);
+    info.textContent = 'Added "' + name + '". It is selected in the Voice list. If the app forgets it after closing, add the two files again.';
+  } catch (e) { info.textContent = (e && e.message) || 'That voice could not be added.'; }
+}
+function nvKey(s, i) { return book.id + '|' + nvParams().key + '|' + s + '|' + i; }
+function nvAudio(s, i) {
+  const k = nvKey(s, i); let p = NV.cache.get(k);
+  if (!p) {
+    const seq = ++NV.seq, pr = nvParams();
+    p = new Promise((res, rej) => { NV.pending.set(seq, { res, rej }); NV.w.postMessage({ type: 'synth', seq, text: speakText(flat(s)[i]), voice: pr.voice, sid: pr.sid, ns: pr.ns, nw: pr.nw, lang: bookLangSure ? bookLang.slice(0, 2).toLowerCase() : 'na' }); }).then(wav => URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })));
+    p.catch(() => { if (NV.cache.get(k) === p) NV.cache.delete(k); });
+    NV.cache.set(k, p);
+  }
+  return p;
+}
+function nvDrop(k) { const p = NV.cache.get(k); if (!p) return; NV.cache.delete(k); p.then(u => URL.revokeObjectURL(u), () => {}); }
+function nvFlush(keep) {
+  if (NV.w) NV.w.postMessage({ type: 'flush', floor: NV.seq + 1 });
+  for (const k of [...NV.cache.keys()]) if (k !== keep) nvDrop(k);
+}
+async function neuralRun(g) {
+  const pos = norm(cur); if (!pos) return ended();
+  setCur(pos.s, pos.i, true);
+  const k = nvKey(pos.s, pos.i), a = nvEl();
+  try {
+    nvStart();
+    const slow = setTimeout(() => { if (g === gen) say('Preparing the voice…'); }, 900);
+    let url; try { try { url = await nvAudio(pos.s, pos.i); } catch (e) { if (e && e.message === 'skip' && g === gen) url = await nvAudio(pos.s, pos.i); else throw e; } } finally { clearTimeout(slow); }
+    if (g !== gen) return;
+    if (/^(Preparing|Loading|Starting)/.test($('status').textContent)) say('');
+    let n = pos; for (let j = 0; j < 2 && n; j++) { n = norm({ s: n.s, i: n.i + 1 }); if (n) nvAudio(n.s, n.i).catch(() => {}); }
+    a.onended = () => { if (g !== gen) return; nvDrop(k); const nx = norm({ s: pos.s, i: pos.i + 1 }); if (!nx) return ended(); cur = nx; neuralRun(g); };
+    a.onerror = () => { if (g !== gen) return; nvDrop(k); gen++; playing = false; ui(); say('The built-in voice could not play this sentence. Press play to try again.', true); };
+    a.src = url; a.defaultPlaybackRate = rate; a.playbackRate = rate;
+    await a.play();
+  } catch (e) {
+    if (g !== gen || (e && e.name === 'AbortError')) return;
+    if (e && /^load/.test(e.message || '') && !/stalled/.test(e.message) && NV.threads > 1) {
+      // The faster multi-core mode did not start on this device: fall back to one core and try again.
+      NV.threads = 1; LS.set('vl.threads', 1); try { NV.w && NV.w.terminate(); } catch (x) {} NV.w = null; NV.up = false; NV.pending.clear(); NV.cache.clear();
+      say('Starting the voice in compatibility mode…'); neuralRun(g); return;
+    }
+    gen++; playing = false; paused = false; ui();
+    say(e && /stalled/.test(e.message || '') ? 'The voice stopped loading. The connection may have dropped, or the phone ran short of memory. Press play to try again; if it keeps happening, close other apps first.' : e && /^load/.test(e.message || '') ? 'The voice could not be loaded. Check your connection and press play again, or pick another voice.' : e && e.name === 'NotAllowedError' ? 'Press play once more to start the built-in voice.' : 'The built-in voice stopped. Press play to continue.', true);
+  }
+}
+
+/* ---------- player ---------- */
+function stopAll() {
+  savePos(true);
+  gen++; playing = false; paused = false; lineHook = null;
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+  try { if (tts) Promise.resolve(tts.stop()).catch(() => {}); } catch (e) {}
+  try { if (NV.el) NV.el.pause(); } catch (e) {}
+  ui();
+}
+function ended() { savePos(true); gen++; playing = false; paused = false; lineHook = null; ui(); say('You reached the end of the book.'); }
+function play() {
+  const eng = engine();
+  if (!eng) { say('This browser offers no voice. Try opening the page in Safari or Chrome.', true); return; }
+  gen++; const g = gen; playing = true; paused = false; lineHook = null; say('');
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+  try { if (NV.el) NV.el.pause(); } catch (e) {}
+  if (eng === 'neural') {
+    if (tts) { try { Promise.resolve(tts.stop()).catch(() => {}); } catch (e) {} }
+    nvFlush(nvKey(cur.s, cur.i));
+    const a = nvEl(); try { a.src = SILENT; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
+    neuralRun(g); ui(); return;
+  }
+  if (eng === 'claude') { try { if (nsVid) nsVid.pause(); } catch (e) {} try { if (NV.el) { NV.el.pause(); NV.el.removeAttribute('src'); NV.el.load(); } } catch (e) {} }
+  if (eng === 'claude' && navigator.onLine === false) { playing = false; ui(); say('Claude voices need a connection. Pick a System voice to read offline.', true); return; }
+  if (eng === 'claude' && platSound && !soundOn) { playing = false; ui(); say(SOUND_HINT, true); return; }
+  if (eng === 'device') {
+    try { if (tts) Promise.resolve(tts.stop()).catch(() => {}); } catch (e) {}
+    try { if (nsVid) nsVid.pause(); } catch (e) {}
+    try { if (NV.el) { NV.el.pause(); NV.el.removeAttribute('src'); NV.el.load(); } } catch (e) {}
+    try { speechSynthesis.resume(); } catch (e) {}
+    deviceRun(g);
+  } else claudeRun(g);
+  ui();
+}
+function deviceRun(g) {
+  const pos = norm(cur); if (!pos) return ended();
+  setCur(pos.s, pos.i, true);
+  const u = new SpeechSynthesisUtterance(speakText(flat(pos.s)[pos.i]));
+  const uri = $('voice').value.slice(4);
+  if (uri.charAt(0) === '@' || !uri) {
+    // Naming only the language lets iOS choose a downloaded voice that web pages cannot play, which speaks silently. So a real voice is always named.
+    const want = uri === '@auto' || !uri ? bookLang : uri.slice(1), l2 = want.slice(0, 2).toLowerCase();
+    const score = x => { const id = (x.voiceURI || '') + ' ' + x.name; return (/eloquence|novelty|speech\.synthesis/i.test(id) ? 0 : 4) + (/compact/i.test(id) ? 2 : 0) + ((x.lang || '').toLowerCase() === want.toLowerCase() ? 1 : 0); };
+    const best = deviceVoices().filter(x => (x.lang || '').slice(0, 2).toLowerCase() === l2).sort((a, b) => score(b) - score(a))[0];
+    if (best) { u.voice = best; u.lang = best.lang; } else u.lang = want;
+  }
+  else { const v = deviceVoices().find(x => x.voiceURI === uri); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = bookLang; }
+  u.rate = rate;
+  let started = false; u.onstart = () => { started = true; };
+  setTimeout(() => { if (g === gen && !started && playing && cur.s === pos.s && cur.i === pos.i) say('The system voice has not started. Check that the phone is not on silent and the volume is up. If it stays quiet, close the app fully and open it again.', true); }, 5000);
+  u.onend = () => { if (g !== gen) return; started = true; const n = norm({ s: pos.s, i: pos.i + 1 }); if (!n) return ended(); cur = n; deviceRun(g); };
+  u.onerror = e => { if (g !== gen || e.error === 'interrupted' || e.error === 'canceled') return; gen++; playing = false; ui(); say('The device voice stopped. Press play to continue, or pick another voice.', true); };
+  window.__utter = u; // keeps the utterance alive until it ends
+  speechSynthesis.speak(u);
+}
+function claudeRun(g) {
+  let pos = norm(cur), first = true, open = 0, lastId = null;
+  if (!pos) return ended();
+  const voice = $('voice').value.slice(3);
+  const r = Math.min(1.5, Math.max(0.7, rate));
+  const feed = () => {
+    if (!pos) return false;
+    const lines = []; let chars = 0;
+    while (pos && lines.length < 10) {
+      const t = flat(pos.s)[pos.i];
+      if (lines.length && chars + t.length > 1500) break;
+      const line = { text: speakText(t), id: g + '|' + pos.s + '|' + pos.i }; if (voice) line.voice = voice; if (bookLangSure) line.language = bookLang;
+      lines.push(line); chars += t.length; pos = norm({ s: pos.s, i: pos.i + 1 });
+    }
+    lastId = lines[lines.length - 1].id; open++;
+    let p; try { p = first ? tts.speak(lines, { rate: r }) : tts.add(lines); } catch (e) { p = Promise.reject(e); }
+    first = false;
+    Promise.resolve(p).then(() => { if (g !== gen) return; open--; if (open === 0 && !feed()) ended(); },
+      e => { if (g !== gen) return; claudeFail(e); });
+    return true;
+  };
+  lineHook = id => {
+    const a = String(id).split('|').map(Number);
+    if (a[0] !== g || g !== gen) return;
+    setCur(a[1], a[2], true);
+    if (id === lastId) feed();
+  };
+  setCur(pos.s, pos.i, true);
+  feed();
+}
+function claudeFail(e) {
+  const code = e && e.code, why = (e && e.reason) || code; gen++; playing = false; paused = false; lineHook = null; ui();
+  if (why === 'rate_limited') say('The Claude voice has used up its allowance for now. Try again later, or pick a device voice to keep going.', true);
+  else if (why === 'not_granted') say('Reading aloud with Claude voices is turned off for this page. Turn it on in the page\u2019s Permissions menu, or pick a device voice.', true);
+  else if (why === 'unavailable') say('Claude voices are not available here right now. Pick a device voice.', true);
+  else if (why === 'busy') say('Finish dictating first, then press play.', true);
+  else if (why === 'no_gesture') say('Press play once more to start the Claude voice.', true);
+  else if (platSound && !soundOn) say(SOUND_HINT, true);
+  else if (/^(stopped|replaced|viewer_stopped|interrupted|hidden|time_limit|completed)$/.test(why || '')) say('');
+  else say('The Claude voice could not read this part. Press play to try again, or pick a device voice.', true);
+}
+function toggle() {
+  if (playing && !paused && engine() === 'neural') {
+    savePos(true);
+    if (NV.el && NV.el.src && !NV.el.paused && NV.el.src !== SILENT) { NV.el.pause(); paused = true; } else stopAll();
+    ui(); return;
+  }
+  if (paused && engine() === 'neural' && NV.el) { paused = false; ui(); NV.el.play().catch(() => play()); return; }
+  if (playing && !paused) {
+    savePos(true);
+    if (engine() === 'claude') { try { Promise.resolve(tts.pause()).catch(() => {}); paused = true; } catch (e) { stopAll(); } }
+    else stopAll();
+    ui();
+  } else if (paused && engine() === 'claude') {
+    try { Promise.resolve(tts.resume()).catch(() => {}); paused = false; ui(); } catch (e) { play(); }
+  } else play();
+}
+function jump(pos) { const was = playing; if (was) { gen++; } setCur(pos.s, pos.i, true); if (was) play(); }
+
+/* ---------- reading files ---------- */
+function parseTxt(text, name) {
+  const paras = text.replace(/\r/g, '').split(/\n\s*\n/).map(p => p.replace(/\s+/g, ' ').trim()).filter(Boolean).map(t => ({ t }));
+  const sections = [];
+  for (let n = 0; n < paras.length; n += 40) sections.push({ title: 'Part ' + (sections.length + 1), paras: paras.slice(n, n + 40) });
+  return { title: name, kind: 'Text', sections };
+}
+function xml(str, type) { return new DOMParser().parseFromString(str, type); }
+function joinPath(base, href) {
+  let h = href.split('#')[0]; try { h = decodeURIComponent(h); } catch (e) {}
+  const parts = base ? base.split('/') : [];
+  for (const seg of h.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg); }
+  return parts.join('/');
+}
+async function parseEpub(buf, name) {
+  if (!window.JSZip) throw new Error('The EPUB reader did not load. Check your connection and reload the page.');
+  const zip = await JSZip.loadAsync(buf);
+  const find = path => zip.file(path) || zip.file(new RegExp('^' + path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i'))[0];
+  const cf = find('META-INF/container.xml'); if (!cf) throw new Error('This file is not a readable EPUB.');
+  const cont = xml(await cf.async('string'), 'application/xml');
+  const root = cont.getElementsByTagNameNS('*', 'rootfile')[0];
+  const opfPath = root && root.getAttribute('full-path'); const of = opfPath && find(opfPath);
+  if (!of) throw new Error('This EPUB has no table of contents file, so it cannot be opened.');
+  const opf = xml(await of.async('string'), 'application/xml');
+  const dir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/')) : '';
+  const items = {};
+  for (const it of opf.getElementsByTagNameNS('*', 'item')) items[it.getAttribute('id')] = { href: it.getAttribute('href'), props: it.getAttribute('properties') || '', type: it.getAttribute('media-type') || '' };
+  const tEl = opf.getElementsByTagNameNS('*', 'title')[0];
+  const title = (tEl && tEl.textContent.trim()) || name;
+  const sections = []; const refs = [...opf.getElementsByTagNameNS('*', 'itemref')];
+  const SEL = 'h1,h2,h3,h4,h5,h6,p,li,blockquote,dt,dd,pre,figcaption,td,th';
+  for (let n = 0; n < refs.length; n++) {
+    const it = items[refs[n].getAttribute('idref')];
+    if (!it || !it.href || /\bnav\b/.test(it.props) || (it.type && !/html|xml/.test(it.type))) continue;
+    const f = find(joinPath(dir, it.href)); if (!f) continue;
+    say('Reading part ' + (n + 1) + ' of ' + refs.length + '…');
+    const src = await f.async('string');
+    let doc = xml(src, 'application/xhtml+xml');
+    if (doc.getElementsByTagName('parsererror').length) doc = xml(src, 'text/html');
+    const body = doc.querySelector('body') || doc.documentElement;
+    body.querySelectorAll('script,style,svg,nav,.pagenum,.page-number,.pagebreak,.pageno').forEach(e => e.remove());
+    for (const e of [...body.querySelectorAll('*')]) {
+      const ty = (e.getAttribute('epub:type') || '') + ' ' + (e.getAttribute('role') || '');
+      if (/pagebreak|noteref/.test(ty) || (e.localName === 'sup' && /^[\s\[\]\d*†‡]+$/.test(e.textContent))) e.remove();
+    }
+    const paras = [];
+    for (const el of body.querySelectorAll(SEL)) {
+      if (el.querySelector(SEL)) continue;
+      const t = el.textContent.replace(/\s+/g, ' ').trim(); if (!t) continue;
+      paras.push({ t, h: /^h[1-6]$/i.test(el.localName) });
+    }
+    if (!paras.length) body.textContent.split(/\n\s*\n/).map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean).forEach(t => paras.push({ t }));
+    if (!paras.length) continue;
+    if (n < 8 || n >= refs.length - 3) { const all = paras.map(q => q.t).join(' '); if (all.length < 5000 && [/©|\bcopyright\b|urheberrecht/i, /all rights reserved|alle rechte vorbehalten/i, /\bisbn\b/i, /published by|first published|printed in|gedruckt in|\bauflage\b/i, /no part of this (?:book|publication)/i].filter(r => r.test(all)).length >= 2) continue; }
+    const head = paras.find(p => p.h);
+    let st = head ? head.t : paras[0].t; if (st.length > 60) st = st.slice(0, 57).trim() + '…';
+    sections.push({ title: (sections.length + 1) + '. ' + st, paras });
+  }
+  return { title, kind: 'EPUB', sections };
+}
+async function parsePdf(buf, name) {
+  if (!window.pdfjsLib) throw new Error('The PDF reader did not load. Check your connection and reload the page.');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+  const doc = await pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
+  const pages = [], r1 = v => Math.round(v * 10) / 10;
+  for (let n = 1; n <= doc.numPages; n++) {
+    if (n % 4 === 1) say('Reading page ' + n + ' of ' + doc.numPages + '…');
+    const page = await doc.getPage(n), tc = await page.getTextContent();
+    const lines = []; let c = null;
+    for (const it of tc.items) {
+      if (typeof it.str !== 'string') continue;
+      const x = it.transform[4], y = it.transform[5], h = it.height || Math.abs(it.transform[3]) || 10;
+      if (!it.str.trim()) { if (c && it.str && !/\s$/.test(c.t)) c.t += ' '; continue; }
+      if (c && Math.abs(y - c.y) <= Math.max(2, c.h * 0.5) && x >= c.x1 - 2) {
+        c.t += ((x - c.x2 > h * 0.2 && !/\s$/.test(c.t) && !/^\s/.test(it.str)) ? ' ' : '') + it.str; c.x2 = x + it.width; c.h = Math.max(c.h, h);
+      } else { c = { t: it.str, y, h, x1: x, x2: x + it.width }; lines.push(c); }
+    }
+    pages.push({ ls: lines.map(l => ({ t: l.t.replace(/\s+/g, ' ').trim(), y: l.y, h: l.h, x1: l.x1, x2: l.x2 })).filter(l => l.t), top: page.view[3], bot: page.view[1] });
+    page.cleanup();
+  }
+  // Running headers, footers, page numbers and legal boilerplate are dropped before anything is read.
+  const key = t => t.replace(/\d+/g, '#').toLowerCase(), band = l => Math.round(l.y / 10), seen = {};
+  pages.forEach(pg => { const ks = new Set(); pg.ls.forEach(l => { if (l.t.length < 140) ks.add(key(l.t) + '@' + band(l)); }); ks.forEach(k => seen[k] = (seen[k] || 0) + 1); });
+  const repeated = l => l.t.length < 140 && [0, -1, 1].some(d => seen[key(l.t) + '@' + (band(l) + d)] >= 3);
+  const numRe = /^(?:(?:page|seite|p\.|s\.)\s*)?[-–—|•·\s]*(?:\d{1,4}|[ivxl]{1,6})[-–—|•·\s]*(?:(?:of|von|\/)\s*\d{1,4})?$/i;
+  const BOIL = /©|\(c\)\s*\d{4}|copyright|all rights reserved|alle rechte vorbehalten|\bisbn\b|www\.|https?:\/\/|downloaded from|licensed to|for personal use only|confidential|urheberrechtlich/i;
+  const LEGAL = [/©|\bcopyright\b|urheberrecht/i, /all rights reserved|alle rechte vorbehalten/i, /\bisbn\b/i, /published by|first published|printed in|gedruckt in|erschienen (?:bei|im)|\bauflage\b/i, /library of congress|bibliografische information|cataloging-in-publication/i, /no part of this (?:book|publication)|ohne (?:schriftliche )?genehmigung/i];
+  const isLegal = t => t.length < 5000 && LEGAL.filter(r => r.test(t)).length >= 2;
+  const edges = pages.map(pg => {
+    const H = (pg.top - pg.bot) || 800, set = new Set(), mh = pg.ls.map(l => l.h).sort((x, y) => x - y)[pg.ls.length >> 1] || 10;
+    let hi = null, lo = null; pg.ls.forEach(l => { if (!hi || l.y > hi.y) hi = l; if (!lo || l.y < lo.y) lo = l; });
+    pg.ls.forEach(l => {
+      const zone = l.y > pg.bot + H * 0.84 || l.y < pg.bot + H * 0.14, big = l.h > mh * 1.25;
+      if (numRe.test(l.t) && (zone || l === hi || l === lo)) set.add(l);
+      else if (zone && !big && repeated(l)) set.add(l);
+      else if (l.t.length < 220 && BOIL.test(l.t) && (zone || repeated(l))) set.add(l);
+    });
+    return set;
+  });
+  const median = a => { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
+  const sections = []; let chars = 0;
+  pages.forEach((pg, n) => {
+    const ls = pg.ls.filter(l => !edges[n].has(l));
+    if (!ls.length) return;
+    if ((n < 12 || n >= pages.length - 3) && isLegal(ls.map(l => l.t).join(' '))) return;
+    const gaps = []; for (let i = 1; i < ls.length; i++) { const g = ls[i - 1].y - ls[i].y; if (g > 0) gaps.push(g); }
+    const mg = median(gaps) || 14, mh = median(ls.map(l => l.h)) || 10;
+    const paras = []; let p = null;
+    ls.forEach((l, i) => {
+      const big = l.h > mh * 1.25 && l.t.length < 120;
+      const gap = i ? ls[i - 1].y - l.y : 0;
+      let a = 0;
+      if (!p || big !== !!p.h || gap > mg * 1.45) { p = { t: l.t, L: [] }; if (big) p.h = true; paras.push(p); }
+      else if (/[A-Za-zÄÖÜäöüß]-$/.test(p.t) && /^[a-zäöüß]/.test(l.t)) { p.t = p.t.slice(0, -1); a = p.t.length; p.t += l.t; }
+      else { p.t += ' '; a = p.t.length; p.t += l.t; }
+      p.L.push([a, p.t.length, r1(l.x1), r1(l.y), r1(l.x2), r1(l.h)]);
+    });
+    // A sentence cut by the page break is finished on the page where it began.
+    const prev = sections[sections.length - 1];
+    if (prev && paras.length && !paras[0].h) {
+      const last = prev.paras[prev.paras.length - 1];
+      if (last && !last.h && !/[.!?:…"”»)\]]$/.test(last.t)) {
+        const f = paras[0], m = f.t.match(/^[^.!?…]*[.!?…]+["'”»)\]]*\s*/), piece = m ? m[0] : f.t;
+        last.t = /[A-Za-zÄÖÜäöüß]-$/.test(last.t) && /^[a-zäöüß]/.test(piece) ? last.t.slice(0, -1) + piece.trim() : last.t + ' ' + piece.trim();
+        const len = f.t.length; f.t = f.t.slice(piece.length).trim(); const k = len - f.t.length;
+        f.L = f.L.map(q => [Math.max(0, q[0] - k), q[1] - k, q[2], q[3], q[4], q[5]]).filter(q => q[1] > 0);
+        if (!f.t) paras.shift();
+      }
+    }
+    paras.forEach(q => chars += q.t.length);
+    if (paras.length) sections.push({ title: 'Page ' + (n + 1), pg: n + 1, paras });
+  });
+  if (chars < 40) throw new Error('This PDF has no text in it, only pictures of pages (a scan), so there is nothing to read aloud.');
+  return { title: name, kind: 'PDF', sections, file: buf };
+}
+async function openFile(f) {
+  stopAll(); say('Opening ' + f.name + '…');
+  try {
+    const buf = await f.arrayBuffer(), name = f.name.replace(/\.[^.]+$/, ''), low = f.name.toLowerCase();
+    let b;
+    if (low.endsWith('.pdf') || f.type === 'application/pdf') b = await parsePdf(buf, name);
+    else if (low.endsWith('.epub') || f.type === 'application/epub+zip') b = await parseEpub(buf, name);
+    else if (low.endsWith('.txt') || f.type.startsWith('text/')) b = parseTxt(new TextDecoder().decode(buf), name);
+    else throw new Error('Choose a PDF, EPUB or TXT file.');
+    if (!b.sections.length) throw new Error('No readable text was found in this file.');
+    b.id = hashId(f.name + '|' + f.size);
+    let note = 'Ready. Press play or tap a sentence.';
+    if (!$('saveOn').checked) note = 'Ready. This book is not being saved.';
+    else if (cloud) {
+      try { const full = await saveCloud(b); note = full ? 'Saved to your account. Press play or tap a sentence.' : 'Saved the text to your account. The original pages were too large to save, so the Original view will be gone next time.'; }
+      catch (e) { note = 'Ready, but the book could not be saved to your account' + (e && e.code === 'quota_exceeded' ? ' because the storage is full. Remove a book in the library.' : '. Check your connection and open it again later.'); }
+    } else if (!(await saveBook(b))) note = 'Ready. This browser could not store the book, so open the file again next time.';
+    $('lib').hidden = true;
+    loadBook(b, { s: 0, i: 0 });
+    say(note);
+  } catch (e) { say((e && e.message) || 'That file could not be opened.', true); }
+}
+
+/* ---------- library: saved to the viewer's Claude account when possible, else in this browser ---------- */
+let cloud = null, cloudState = 'wait', cloudBooks = [], posDirty = false, posBusy = false, posTimer = 0;
+const hashId = str => { let a = 5381, c = 52711; for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); a = (a * 33) ^ ch; c = (c * 33) ^ ch; } return 'b' + (a >>> 0).toString(36) + (c >>> 0).toString(36); };
+const hasOrig = b => !!(b.file || b.fileId);
+const mb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+async function initCloud() {
+  const c = window.claude;
+  try {
+    if (!c || !c.use) throw 0;
+    const got = await Promise.all([c.use('db'), c.use('assets'), c.use('user')]);
+    const uid = got[2] && await got[2].id();
+    if (!got[0] || !got[1] || !uid) throw 0;
+    cloud = { col: got[0].collection('data/users/' + uid), assets: got[1] };
+    const snap = await cloud.col.get();
+    cloudBooks = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).filter(x => x.text).sort((x, y) => (y.at || 0) - (x.at || 0));
+    cloudState = 'on'; renderLib();
+    if (cloudBooks.length && book.id === 'sample' && !playing) openStored(cloudBooks[0].id);
+  } catch (e) { cloud = null; cloudState = 'off'; renderLib(); }
+}
+async function saveCloud(b) {
+  const old = cloudBooks.find(x => x.id === b.id);
+  say('Saving the book to your account…');
+  const tb = new Blob([JSON.stringify({ sections: b.sections })], { type: 'application/json' });
+  const t = await cloud.assets.upload(tb);
+  let f = null;
+  if (b.file && b.file.byteLength <= 32 * 1048576) { say('Saving the original pages…'); try { f = await cloud.assets.upload(new Blob([b.file], { type: 'application/pdf' })); } catch (e) {} }
+  const row = { title: b.title, kind: b.kind, n: b.sections.length, text: t.id, textBytes: tb.size, file: f ? f.id : null, fileBytes: f ? b.file.byteLength : 0, pos: { s: 0, i: 0 }, at: Date.now() };
+  await cloud.col.doc(b.id).set(row);
+  if (old) for (const id of [old.text, old.file]) if (id) cloud.assets.delete(id).catch(() => {});
+  cloudBooks = [Object.assign({ id: b.id }, row)].concat(cloudBooks.filter(x => x.id !== b.id));
+  b.fileId = row.file;
+  return !b.file || f;
+}
+function savePos(now) {
+  if (!cloud || book.id === 'sample') return;
+  const row = cloudBooks.find(x => x.id === book.id); if (!row) return;
+  if (row.pos && row.pos.s === cur.s && row.pos.i === cur.i) return;
+  posDirty = { id: book.id, pos: { s: cur.s, i: cur.i } };
+  if (now) { clearTimeout(posTimer); posTimer = 0; flushPos(); } else if (!posTimer) posTimer = setTimeout(flushPos, 5000);
+}
+let offlineTold = false;
+async function flushPos() {
+  posTimer = 0; if (!posDirty || !cloud) return;
+  if (posBusy) { posTimer = setTimeout(flushPos, 1500); return; }
+  posBusy = true; const job = posDirty, at = Date.now(); posDirty = false;
+  try {
+    if (navigator.onLine === false) throw 0;
+    await Promise.race([cloud.col.doc(job.id).update({ pos: job.pos, at }), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 8000))]);
+    const row = cloudBooks.find(x => x.id === job.id); if (row) { row.pos = job.pos; row.at = at; }
+    if (offlineTold) { offlineTold = false; if (!playing) say('Back online. Your place is saved.'); }
+  } catch (e) {
+    if (!posDirty) posDirty = job;
+    if (!offlineTold) { offlineTold = true; say('No connection. Your place is kept on this phone and saved to your account when you are back online.'); }
+    posBusy = false; if (!posTimer) posTimer = setTimeout(flushPos, 30000); return;
+  }
+  posBusy = false; if (posDirty && !posTimer) posTimer = setTimeout(flushPos, 5000);
+}
+window.addEventListener('online', () => { if (posDirty) { clearTimeout(posTimer); posTimer = 0; flushPos(); } });
+async function dropOrig(id) {
+  const row = cloudBooks.find(x => x.id === id); if (!row || !row.file) return;
+  try {
+    await cloud.col.doc(id).update({ file: null, fileBytes: 0 }); cloud.assets.delete(row.file).catch(() => {});
+    row.file = null; row.fileBytes = 0;
+    if (book.id === id) { book.fileId = null; book.file = null; pdfP = null; $('seg').hidden = true; setView('text'); }
+  } catch (e) { say('That could not be changed just now. Check your connection.', true); }
+  renderLib();
+}
+let dbp = null;
+function idb() {
+  return dbp || (dbp = new Promise((res, rej) => {
+    try { const r = indexedDB.open('vorleser', 1); r.onupgradeneeded = () => r.result.createObjectStore('books', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }
+    catch (e) { rej(e); }
+  }));
+}
+async function store(mode, fn) {
+  const d = await idb();
+  return new Promise((res, rej) => { const t = d.transaction('books', mode), rq = fn(t.objectStore('books')); t.oncomplete = () => res(rq && rq.result); t.onerror = t.onabort = () => rej(t.error); });
+}
+async function saveBook(b) {
+  try {
+    try { await store('readwrite', s => s.put(b)); }
+    catch (e) { const lite = Object.assign({}, b); delete lite.file; await store('readwrite', s => s.put(lite)); }
+    const lib = LS.get('vl.lib', []).filter(x => x.id !== b.id);
+    lib.unshift({ id: b.id, title: b.title, kind: b.kind, n: b.sections.length }); LS.set('vl.lib', lib);
+    return true;
+  } catch (e) { return false; }
+}
+async function openStored(id) {
+  if (id === 'sample') { $('lib').hidden = true; return loadBook(SAMPLE, { s: 0, i: 0 }); }
+  if (cloud) {
+    const row = cloudBooks.find(x => x.id === id); if (!row) return;
+    say('Loading ' + row.title + '…');
+    try {
+      const r = await fetch('/_blob/' + row.text); if (!r.ok) throw 0;
+      const j = await r.json();
+      $('lib').hidden = true;
+      const lp = LS.get('vl.pos.' + id, null), newer = lp && lp.t && lp.t > (row.at || 0);
+      loadBook({ id, title: row.title, kind: row.kind, sections: j.sections, fileId: row.file || null }, newer ? { s: lp.s, i: lp.i } : row.pos);
+      if (newer) savePos(true);
+    } catch (e) { say(navigator.onLine === false ? 'You are offline. A saved book has to be opened while you still have a connection.' : 'That book could not be loaded. Check your connection and try again.', true); }
+    return;
+  }
+  try { const b = await store('readonly', s => s.get(id)); if (!b) throw 0; $('lib').hidden = true; loadBook(b); }
+  catch (e) { say('That book is no longer stored in this browser. Open the file again.', true); }
+}
+async function removeBook(id) {
+  if (cloud) {
+    const row = cloudBooks.find(x => x.id === id);
+    try { await cloud.col.doc(id).delete(); } catch (e) { say('That book could not be removed just now. Check your connection.', true); return; }
+    if (row) for (const a of [row.text, row.file]) if (a) cloud.assets.delete(a).catch(() => {});
+    cloudBooks = cloudBooks.filter(x => x.id !== id);
+  } else {
+    try { await store('readwrite', s => s.delete(id)); } catch (e) {}
+    LS.set('vl.lib', LS.get('vl.lib', []).filter(x => x.id !== id));
+  }
+  LS.del('vl.pos.' + id);
+  if (posDirty && posDirty.id === id) posDirty = false;
+  if (book.id === id) { loadBook(SAMPLE, { s: 0, i: 0 }); } else renderLib();
+}
+function renderLib() {
+  const ul = $('libList'); ul.textContent = '';
+  const mine = cloud ? cloudBooks : LS.get('vl.lib', []);
+  const info = $('libInfo');
+  if (cloudState === 'wait') info.textContent = 'Checking your saved books…';
+  else if (cloud) { const total = mine.reduce((t, x) => t + (x.textBytes || 0) + (x.fileBytes || 0), 0); info.textContent = mine.length ? 'Saved in your Claude account, not on this phone: ' + mine.length + (mine.length === 1 ? ' book, ' : ' books, ') + mb(total) + '. Opening one needs a connection.' : 'Books you open are saved in your Claude account, not on this phone, together with your place in them.'; }
+  else { info.textContent = mine.length ? mine.length + (mine.length === 1 ? ' book' : ' books') + ' stored on this device.' : 'Books you open are stored on this device, together with your place in them.'; if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { if (e && e.usage) info.textContent += ' The app is using ' + mb(e.usage) + ' in total, voices included.'; }).catch(() => {}); }
+  const two = (label, fn, sure) => { const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'rm'; bt.textContent = label; bt.onclick = () => { if (bt.dataset.sure) { bt.disabled = true; fn(); } else { bt.dataset.sure = '1'; bt.textContent = sure; } }; return bt; };
+  for (const x of mine.concat([{ id: 'sample', title: SAMPLE.title, kind: 'Sample', n: SAMPLE.sections.length }])) {
+    const li = document.createElement('li'), o = document.createElement('button'), sm = document.createElement('small');
+    o.type = 'button'; o.className = 'open'; o.textContent = x.title; if (x.id === book.id) o.setAttribute('aria-current', 'true');
+    const pos = x.id === 'sample' ? null : (x.id === book.id ? cur : x.pos || LS.get('vl.pos.' + x.id, null));
+    const size = (x.textBytes || 0) + (x.fileBytes || 0);
+    sm.textContent = x.kind + (x.kind === 'PDF' ? ', ' + x.n + ' pages' : x.kind === 'EPUB' ? ', ' + x.n + ' parts' : '') + (size ? ', ' + mb(size) : '') +
+      (x.id === 'sample' ? '' : pos && (pos.s || pos.i) && x.n ? ' · ' + Math.round(100 * pos.s / x.n) + '% read, stopped at ' + (x.kind === 'PDF' ? 'page ' : 'part ') + (pos.s + 1) : ' · not started');
+    o.appendChild(sm); o.onclick = () => openStored(x.id); li.appendChild(o);
+    if (x.id !== 'sample') {
+      if (cloud && x.file) li.appendChild(two('Drop original pages (frees ' + mb(x.fileBytes || 0) + ')', () => dropOrig(x.id), 'Tap again to keep the text only'));
+      li.appendChild(two('Remove book', () => removeBook(x.id), 'Tap again to remove'));
+    }
+    ul.appendChild(li);
+  }
+}
+
+/* ---------- wiring ---------- */
+function applySize() { document.documentElement.style.setProperty('--read-size', fontSize + 'px'); }
+$('smaller').onclick = () => { fontSize = Math.max(14, fontSize - 1); applySize(); LS.set('vl.size', fontSize); };
+$('bigger').onclick = () => { fontSize = Math.min(30, fontSize + 1); applySize(); LS.set('vl.size', fontSize); };
+$('libBtn').onclick = () => { const l = $('lib'); l.hidden = !l.hidden; if (!l.hidden) renderLib(); };
+$('addBtn').onclick = () => $('file').click();
+$('voiceBtn').onclick = () => $('voiceFile').click();
+$('voiceFile').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addVoiceFiles(fs); };
+$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); };
+$('vText').onclick = () => { LS.set('vl.view', 'text'); setView('text'); };
+$('vOrig').onclick = () => { LS.set('vl.view', 'orig'); setView('orig'); };
+$('pg').onclick = e => {
+  if (!origVp) return;
+  const r = $('cv').getBoundingClientRect(), pt = origVp.convertToPdfPoint(e.clientX - r.left, e.clientY - r.top), x = pt[0], y = pt[1];
+  let best = null, bd = 1e9;
+  book.sections[cur.s].paras.forEach((p, n) => (p.L || []).forEach(q => {
+    const dy = y < q[3] - q[5] * 0.3 ? q[3] - q[5] * 0.3 - y : y > q[3] + q[5] ? y - q[3] - q[5] : 0;
+    const dx = x < q[2] ? q[2] - x : x > q[4] ? x - q[4] : 0, d = dy * 3 + dx;
+    if (d < bd) { bd = d; best = { n, off: q[0] + Math.min(1, Math.max(0, (x - q[2]) / ((q[4] - q[2]) || 1))) * (q[1] - q[0]) }; }
+  }));
+  if (!best || bd > 60) return;
+  const meta = sec(cur.s).meta; let idx = meta.findIndex(m => m.p === best.n && best.off < m.b);
+  if (idx < 0) idx = meta.findIndex(m => m.p === best.n);
+  if (idx < 0) return;
+  setCur(cur.s, idx, false); play();
+};
+let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { origKey = ''; drawOrig(); }, 250); });
+$('play').onclick = toggle;
+$('prev').onclick = () => jump(before(cur));
+$('next').onclick = () => { const n = norm({ s: cur.s, i: cur.i + 1 }); if (n) jump(n); };
+$('section').onchange = e => jump(norm({ s: +e.target.value, i: 0 }) || cur);
+$('sheet').onclick = e => { const sp = e.target.closest('.s'); if (!sp) return; setCur(shown, +sp.dataset.i, false); play(); };
+$('voice').onchange = e => { voicePref = e.target.value; LS.set('vl.voice', voicePref); say(''); syncSound(); if (playing) play(); };
+$('speed').onchange = e => {
+  rate = +e.target.value; LS.set('vl.rate', rate);
+  if (engine() === 'claude') { try { if (tts.setRate) tts.setRate(Math.min(1.5, Math.max(0.7, rate))); } catch (x) {} if (rate > 1.5) say('Claude voices go up to 1.5×. Device voices go to 2×.'); }
+  else if (engine() === 'neural') { if (NV.el) { NV.el.defaultPlaybackRate = rate; NV.el.playbackRate = rate; } }
+  else if (playing) play();
+};
+document.addEventListener('keydown', e => {
+  if (/^(SELECT|INPUT|BUTTON|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (e.key === ' ') { e.preventDefault(); toggle(); } else if (e.key === 'ArrowLeft') $('prev').click(); else if (e.key === 'ArrowRight') $('next').click();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePos(true); else if (playing && !paused) keepAwake(true); });
+window.addEventListener('pagehide', () => { savePos(true); try { speechSynthesis.cancel(); } catch (e) {} });
+
+function start(saved) {
+  applySize();
+  $('speed').value = String(rate); if ($('speed').value !== String(rate)) { rate = 1; $('speed').value = '1'; }
+  buildVoices();
+  if ('speechSynthesis' in window) { try { speechSynthesis.addEventListener('voiceschanged', () => { const keep = $('voice').value; if (voicePref == null) voicePref = keep; buildVoices(); }); } catch (e) {} }
+  loadBook(SAMPLE, { s: 0, i: 0 });
+  const last = (saved && saved.book) || LS.get('vl.last', null);
+  if (last && last !== 'sample') store('readonly', s => s.get(last)).then(b => { if (b && book.id === 'sample' && !playing) loadBook(b, saved && saved.book === last ? saved.cur : null); }).catch(() => {});
+  initCloud();
+  if (window.Worker) store('readonly', st => st.get('__voice')).then(v => { if (v && v.model && !customVoice) useCustomVoice(v.name, v.cfg, v.model, false); }).catch(() => {});
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: 'Vorleser', artist: 'Read aloud' });
+      navigator.mediaSession.setActionHandler('play', () => { if (!playing || paused) toggle(); });
+      navigator.mediaSession.setActionHandler('pause', () => { if (playing && !paused) toggle(); });
+      navigator.mediaSession.setActionHandler('previoustrack', () => $('prev').click());
+      navigator.mediaSession.setActionHandler('nexttrack', () => $('next').click());
+    } catch (e) {}
+  }
+}
+start({});
+if ('serviceWorker' in navigator) {
+  // The service worker keeps the app and its voices on the device and switches on multi-core mode; the first visit reloads once to pick it up.
+  navigator.serviceWorker.addEventListener('controllerchange', () => { let seen = null; try { seen = sessionStorage.getItem('vl.sw'); sessionStorage.setItem('vl.sw', '1'); } catch (e) { seen = '1'; } if (!seen && !playing) location.reload(); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
